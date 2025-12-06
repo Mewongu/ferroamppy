@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import sys
 from pathlib import Path
@@ -31,6 +32,7 @@ class Context:
     def __init__(self):
         self.config: FerroampConfig | None = None
         self.verbose: bool = False
+        self.json_output: bool = False
 
 
 pass_context = click.make_pass_decorator(Context, ensure=True)
@@ -80,6 +82,13 @@ pass_context = click.make_pass_decorator(Context, ensure=True)
     is_flag=True,
     help="Enable verbose output.",
 )
+@click.option(
+    "--json",
+    "-j",
+    "json_output",
+    is_flag=True,
+    help="Output results as JSON.",
+)
 @pass_context
 def main(
     ctx: Context,
@@ -90,6 +99,7 @@ def main(
     prefix: str | None,
     config_file: Path | None,
     verbose: bool,
+    json_output: bool,
 ) -> None:
     """Ferroamp EnergyHub controller.
 
@@ -101,6 +111,7 @@ def main(
       - Configuration file (~/.ferroamp.yaml or ./ferroamp.yaml)
     """
     ctx.verbose = verbose
+    ctx.json_output = json_output
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
         logger.setLevel(logging.DEBUG)
@@ -132,19 +143,35 @@ def charge(ctx: Context, power: int) -> None:
     async def _charge():
         async with FerroampClient(ctx.config) as client:
             result = await client.charge(power)
-            if result.success:
+            if ctx.json_output:
+                click.echo(json.dumps({
+                    "command": "charge",
+                    "power": power,
+                    "success": result.success,
+                    "status": result.status,
+                    "message": result.message,
+                    "trans_id": result.trans_id,
+                }))
+            elif result.success:
                 click.echo(f"Charging at {power}W: {result.message}")
             else:
                 click.echo(f"Failed: {result.message}", err=True)
+            if not result.success and not ctx.json_output:
                 sys.exit(1)
 
     try:
         run_async(_charge())
     except ValueError as e:
-        click.echo(f"Error: {e}", err=True)
+        if ctx.json_output:
+            click.echo(json.dumps({"command": "charge", "success": False, "error": str(e)}))
+        else:
+            click.echo(f"Error: {e}", err=True)
         sys.exit(1)
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        if ctx.json_output:
+            click.echo(json.dumps({"command": "charge", "success": False, "error": str(e)}))
+        else:
+            click.echo(f"Error: {e}", err=True)
         sys.exit(1)
 
 
@@ -165,19 +192,35 @@ def discharge(ctx: Context, power: int) -> None:
     async def _discharge():
         async with FerroampClient(ctx.config) as client:
             result = await client.discharge(power)
-            if result.success:
+            if ctx.json_output:
+                click.echo(json.dumps({
+                    "command": "discharge",
+                    "power": power,
+                    "success": result.success,
+                    "status": result.status,
+                    "message": result.message,
+                    "trans_id": result.trans_id,
+                }))
+            elif result.success:
                 click.echo(f"Discharging at {power}W: {result.message}")
             else:
                 click.echo(f"Failed: {result.message}", err=True)
+            if not result.success and not ctx.json_output:
                 sys.exit(1)
 
     try:
         run_async(_discharge())
     except ValueError as e:
-        click.echo(f"Error: {e}", err=True)
+        if ctx.json_output:
+            click.echo(json.dumps({"command": "discharge", "success": False, "error": str(e)}))
+        else:
+            click.echo(f"Error: {e}", err=True)
         sys.exit(1)
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        if ctx.json_output:
+            click.echo(json.dumps({"command": "discharge", "success": False, "error": str(e)}))
+        else:
+            click.echo(f"Error: {e}", err=True)
         sys.exit(1)
 
 
@@ -195,16 +238,28 @@ def auto(ctx: Context) -> None:
     async def _auto():
         async with FerroampClient(ctx.config) as client:
             result = await client.auto()
-            if result.success:
+            if ctx.json_output:
+                click.echo(json.dumps({
+                    "command": "auto",
+                    "success": result.success,
+                    "status": result.status,
+                    "message": result.message,
+                    "trans_id": result.trans_id,
+                }))
+            elif result.success:
                 click.echo(f"Auto mode: {result.message}")
             else:
                 click.echo(f"Failed: {result.message}", err=True)
+            if not result.success and not ctx.json_output:
                 sys.exit(1)
 
     try:
         run_async(_auto())
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        if ctx.json_output:
+            click.echo(json.dumps({"command": "auto", "success": False, "error": str(e)}))
+        else:
+            click.echo(f"Error: {e}", err=True)
         sys.exit(1)
 
 
@@ -240,6 +295,7 @@ def status(ctx: Context, wait: float) -> None:
             try:
                 system = await client.get_status(timeout=1.0)
                 eso_devices = client.get_eso_status()
+                sso_devices = client.get_sso_status()
 
                 # Use ESO average SoC as fallback if system SoC not available
                 display_soc = system.soc
@@ -249,35 +305,74 @@ def status(ctx: Context, wait: float) -> None:
                     if eso_socs:
                         display_soc = sum(eso_socs) / len(eso_socs)
 
-                click.echo(f"System Status (updated: {system.timestamp.strftime('%H:%M:%S')})")
-                click.echo(f"  Battery SoC:  {display_soc:.1f}%")
-                click.echo(f"  Battery SoH:  {display_soh:.1f}%")
-                click.echo(f"  Battery:      {system.battery_power:+.0f} W")
-                click.echo(f"  Solar:        {system.solar_power:.0f} W")
-                click.echo(f"  Grid:         {system.grid_power:+.0f} W")
-                click.echo(f"  Consumption:  {system.consumption:.0f} W")
-                click.echo(f"  Frequency:    {system.grid_frequency:.2f} Hz")
-                click.echo(f"  Capacity:     {system.rated_capacity:.0f} Wh")
-                if eso_devices:
-                    click.echo("\nBattery Systems (ESO):")
-                    for device_id, eso in eso_devices.items():
-                        click.echo(f"  {device_id}: SoC={eso.soc:.1f}%, Power={eso.power:.0f}W, Temp={eso.temperature:.1f}C")
-
-                # Show SSO devices
-                sso_devices = client.get_sso_status()
-                if sso_devices:
-                    click.echo("\nSolar Strings (SSO):")
-                    for device_id, sso in sso_devices.items():
-                        click.echo(f"  {device_id}: Power={sso.power:.0f}W, Voltage={sso.voltage:.1f}V")
+                if ctx.json_output:
+                    output = {
+                        "timestamp": system.timestamp.isoformat(),
+                        "system": {
+                            "soc": display_soc,
+                            "soh": display_soh,
+                            "battery_power": system.battery_power,
+                            "solar_power": system.solar_power,
+                            "grid_power": system.grid_power,
+                            "consumption": system.consumption,
+                            "grid_frequency": system.grid_frequency,
+                            "rated_capacity": system.rated_capacity,
+                            "system_state": system.system_state,
+                        },
+                        "eso": {
+                            device_id: {
+                                "soc": eso.soc,
+                                "voltage": eso.voltage,
+                                "current": eso.current,
+                                "power": eso.power,
+                                "temperature": eso.temperature,
+                            }
+                            for device_id, eso in eso_devices.items()
+                        },
+                        "sso": {
+                            device_id: {
+                                "voltage": sso.voltage,
+                                "current": sso.current,
+                                "power": sso.power,
+                                "temperature": sso.temperature,
+                            }
+                            for device_id, sso in sso_devices.items()
+                        },
+                    }
+                    click.echo(json.dumps(output))
+                else:
+                    click.echo(f"System Status (updated: {system.timestamp.strftime('%H:%M:%S')})")
+                    click.echo(f"  Battery SoC:  {display_soc:.1f}%")
+                    click.echo(f"  Battery SoH:  {display_soh:.1f}%")
+                    click.echo(f"  Battery:      {system.battery_power:+.0f} W")
+                    click.echo(f"  Solar:        {system.solar_power:.0f} W")
+                    click.echo(f"  Grid:         {system.grid_power:+.0f} W")
+                    click.echo(f"  Consumption:  {system.consumption:.0f} W")
+                    click.echo(f"  Frequency:    {system.grid_frequency:.2f} Hz")
+                    click.echo(f"  Capacity:     {system.rated_capacity:.0f} Wh")
+                    if eso_devices:
+                        click.echo("\nBattery Systems (ESO):")
+                        for device_id, eso in eso_devices.items():
+                            click.echo(f"  {device_id}: SoC={eso.soc:.1f}%, Power={eso.power:.0f}W, Temp={eso.temperature:.1f}C")
+                    if sso_devices:
+                        click.echo("\nSolar Strings (SSO):")
+                        for device_id, sso in sso_devices.items():
+                            click.echo(f"  {device_id}: Power={sso.power:.0f}W, Voltage={sso.voltage:.1f}V")
 
             except TimeoutError:
-                click.echo("Error: No data received from EnergyHub", err=True)
+                if ctx.json_output:
+                    click.echo(json.dumps({"error": "No data received from EnergyHub"}))
+                else:
+                    click.echo("Error: No data received from EnergyHub", err=True)
                 sys.exit(1)
 
     try:
         run_async(_status())
     except Exception as e:
-        click.echo(f"Error: {e}", err=True)
+        if ctx.json_output:
+            click.echo(json.dumps({"error": str(e)}))
+        else:
+            click.echo(f"Error: {e}", err=True)
         sys.exit(1)
 
 
