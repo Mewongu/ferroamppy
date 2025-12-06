@@ -1,10 +1,10 @@
-"""Ferroamp Controller - Python library for controlling Ferroamp EnergyHub systems.
+"""ferroamppy - Python library for controlling Ferroamp EnergyHub systems.
 
 Example usage:
 
     ```python
     import asyncio
-    from ferroamp_controller import FerroampClient, FerroampConfig
+    from ferroamppy import FerroampClient, FerroampConfig
 
     async def main():
         config = FerroampConfig(

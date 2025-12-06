@@ -1,4 +1,4 @@
-# Ferroamp Controller
+# ferroamppy
 
 Python library and CLI for controlling Ferroamp EnergyHub battery systems via MQTT.
 
@@ -120,7 +120,7 @@ Example command output:
 
 ```python
 import asyncio
-from ferroamp_controller import FerroampClient, FerroampConfig
+from ferroamppy import FerroampClient, FerroampConfig
 
 async def main():
     config = FerroampConfig(
@@ -150,7 +150,7 @@ asyncio.run(main())
 
 ```python
 import asyncio
-from ferroamp_controller import FerroampClient, FerroampConfig, SystemStatus
+from ferroamppy import FerroampClient, FerroampConfig, SystemStatus
 
 async def planning_cycle(client: FerroampClient) -> None:
     """Called every minute by your scheduler."""

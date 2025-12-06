@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ferroamp-controller"
+name = "ferroamppy"
 version = "0.1.0"
 description = "Python library and CLI for controlling Ferroamp EnergyHub systems via MQTT"
 readme = "README.md"
@@ -36,10 +36,10 @@ dev = [
 ]
 
 [project.scripts]
-ferroamp = "ferroamp_controller.cli:main"
+ferroamp = "ferroamppy.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["ferroamp_controller"]
+packages = ["ferroamppy"]
 
 [tool.ruff]
 line-length = 100
