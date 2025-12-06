@@ -66,6 +66,54 @@ ferroamp status
 ferroamp -v status
 ```
 
+### JSON Output
+
+Use `--json` or `-j` for machine-readable JSON output:
+
+```bash
+# Get status as JSON
+ferroamp --json status
+
+# Parse with jq
+ferroamp --json status | jq '.system.soc'
+
+# Command results as JSON
+ferroamp --json charge 2000
+ferroamp --json auto
+```
+
+Example status output:
+
+```json
+{
+  "timestamp": "2025-12-06T12:27:28.351434+00:00",
+  "system": {
+    "soc": 10.0,
+    "soh": 99.0,
+    "battery_power": 0.0,
+    "solar_power": 172.4,
+    "grid_power": 1048.6,
+    "consumption": 1177.8,
+    "grid_frequency": 49.95,
+    "rated_capacity": 17760.0,
+    "system_state": 4101
+  },
+  "eso": {
+    "24040318": {"soc": 10.0, "voltage": 475.4, "current": 0.0, "power": 0.0, "temperature": 18.7},
+    "24020244": {"soc": 10.0, "voltage": 475.4, "current": 0.0, "power": 0.0, "temperature": 17.8}
+  },
+  "sso": {
+    "PS00990-A04-S23091424": {"voltage": 446.5, "current": 0.39, "power": 172.8, "temperature": 20.2}
+  }
+}
+```
+
+Example command output:
+
+```json
+{"command": "auto", "success": true, "status": "ack", "message": "sending cmd to ESOs", "trans_id": "..."}
+```
+
 ## Library Usage
 
 ### Basic Example
