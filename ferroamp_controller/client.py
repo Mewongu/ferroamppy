@@ -124,12 +124,12 @@ class FerroampClient:
         self,
         client: mqtt.Client,
         userdata: Any,
-        flags: dict[str, Any],
-        rc: int,
+        connect_flags: Any,
+        reason_code: Any,
         properties: Any = None,
     ) -> None:
         """Handle MQTT connection callback."""
-        if rc == 0:
+        if reason_code == 0 or str(reason_code) == "Success":
             logger.info("Connected to Ferroamp MQTT broker")
             self._connected = True
 
@@ -145,18 +145,19 @@ class FerroampClient:
 
             logger.debug("Subscribed to Ferroamp topics")
         else:
-            logger.error(f"Failed to connect to MQTT broker: {rc}")
+            logger.error(f"Failed to connect to MQTT broker: {reason_code}")
             self._connected = False
 
     def _on_disconnect(
         self,
         client: mqtt.Client,
         userdata: Any,
-        rc: int,
+        disconnect_flags: Any,
+        reason_code: Any,
         properties: Any = None,
     ) -> None:
         """Handle MQTT disconnection callback."""
-        logger.info(f"Disconnected from MQTT broker (rc={rc})")
+        logger.info(f"Disconnected from MQTT broker (reason={reason_code})")
         self._connected = False
 
     def _on_message(
@@ -185,7 +186,8 @@ class FerroampClient:
 
     def _handle_ehub(self, payload: bytes) -> None:
         """Handle EHUB data message."""
-        status = parse_ehub(payload)
+        # Pass previous status to preserve fields not in this message
+        status = parse_ehub(payload, self._system_status)
         self._system_status = status
         if self._on_ehub_update:
             self._on_ehub_update(status)

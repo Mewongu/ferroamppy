@@ -209,7 +209,7 @@ def auto(ctx: Context) -> None:
 
 
 @main.command()
-@click.option("--wait", "-w", type=float, default=5.0, help="Seconds to wait for data.")
+@click.option("--wait", "-w", type=float, default=10.0, help="Max seconds to wait for complete data.")
 @pass_context
 def status(ctx: Context, wait: float) -> None:
     """Show current system status.
@@ -222,22 +222,42 @@ def status(ctx: Context, wait: float) -> None:
 
     async def _status():
         async with FerroampClient(ctx.config) as client:
-            # Wait a bit for data to arrive
-            await asyncio.sleep(min(wait, 2.0))
+            # Wait for data to accumulate - SoC/SoH come less frequently
+            # Poll until we have SoC data or timeout
+            elapsed = 0.0
+            poll_interval = 0.5
+            while elapsed < wait:
+                await asyncio.sleep(poll_interval)
+                elapsed += poll_interval
+                try:
+                    system = await client.get_status(timeout=1.0)
+                    # If we have SoC data, we're done waiting
+                    if system.soc > 0:
+                        break
+                except TimeoutError:
+                    continue
+
             try:
-                system = await client.get_status(timeout=wait)
+                system = await client.get_status(timeout=1.0)
+                eso_devices = client.get_eso_status()
+
+                # Use ESO average SoC as fallback if system SoC not available
+                display_soc = system.soc
+                display_soh = system.soh
+                if display_soc == 0 and eso_devices:
+                    eso_socs = [e.soc for e in eso_devices.values() if e.soc > 0]
+                    if eso_socs:
+                        display_soc = sum(eso_socs) / len(eso_socs)
+
                 click.echo(f"System Status (updated: {system.timestamp.strftime('%H:%M:%S')})")
-                click.echo(f"  Battery SoC:  {system.soc:.1f}%")
-                click.echo(f"  Battery SoH:  {system.soh:.1f}%")
+                click.echo(f"  Battery SoC:  {display_soc:.1f}%")
+                click.echo(f"  Battery SoH:  {display_soh:.1f}%")
                 click.echo(f"  Battery:      {system.battery_power:+.0f} W")
                 click.echo(f"  Solar:        {system.solar_power:.0f} W")
                 click.echo(f"  Grid:         {system.grid_power:+.0f} W")
                 click.echo(f"  Consumption:  {system.consumption:.0f} W")
                 click.echo(f"  Frequency:    {system.grid_frequency:.2f} Hz")
                 click.echo(f"  Capacity:     {system.rated_capacity:.0f} Wh")
-
-                # Show ESO devices
-                eso_devices = client.get_eso_status()
                 if eso_devices:
                     click.echo("\nBattery Systems (ESO):")
                     for device_id, eso in eso_devices.items():

@@ -69,48 +69,61 @@ def convert_to_kwh(value: float) -> float:
     return value / ENERGY_CONVERSION_FACTOR
 
 
-def parse_ehub(payload: bytes | str) -> SystemStatus:
+def parse_ehub(payload: bytes | str, previous: SystemStatus | None = None) -> SystemStatus:
     """Parse EHUB (EnergyHub) MQTT message to SystemStatus.
 
     Topic: extapi/data/ehub
+
+    Args:
+        payload: MQTT message payload.
+        previous: Previous status to merge with (preserves missing fields).
     """
     event = parse_json(payload)
     now = datetime.now(timezone.utc)
 
-    # Extract power values
-    # wpv = solar power, wbat = battery power (positive = charging)
-    # pinv = inverter power, pext = external/grid power
-    # pload or consumption calculated
+    # Start with previous values or defaults
+    prev = previous or SystemStatus()
 
-    solar_power = get_float(event, "wpv") or 0.0
-    battery_power = get_float(event, "wbat") or 0.0
+    # Extract power values (note: wpv/wbat are ENERGY in µWs, ppv/pbat are POWER in W)
+    # ppv = solar power, pbat = battery power (positive = discharging)
+    # pext = external/grid power (3-phase)
+
+    solar_power = get_float(event, "ppv")
+    battery_power = get_float(event, "pbat")
 
     # Grid power from phases
     grid_phases = get_phases(event, "pext")
-    grid_power = grid_phases.total if grid_phases else 0.0
+    grid_power = grid_phases.total if grid_phases else None
 
-    # Consumption from phases or calculate
+    # Consumption from phases
     load_phases = get_phases(event, "pload")
-    if load_phases:
-        consumption = load_phases.total
-    else:
-        # Calculate: consumption = solar + grid - battery_charging
-        consumption = solar_power + grid_power - battery_power
+    consumption = load_phases.total if load_phases else None
+
+    # If consumption not available, calculate it
+    if consumption is None and solar_power is not None and grid_power is not None and battery_power is not None:
+        consumption = solar_power + grid_power + battery_power
 
     # Grid voltage
     grid_voltage = get_phases(event, "ul")
 
+    # Get optional fields, preserving previous values if not present
+    soc = get_float(event, "soc")
+    soh = get_float(event, "soh")
+    system_state = get_int(event, "state")
+    rated_capacity = get_float(event, "ratedcap")
+    grid_frequency = get_float(event, "gridfreq")
+
     return SystemStatus(
-        soc=get_float(event, "soc") or 0.0,
-        soh=get_float(event, "soh") or 0.0,
-        battery_power=battery_power,
-        solar_power=solar_power,
-        grid_power=grid_power,
-        consumption=consumption,
-        system_state=get_int(event, "state") or 0,
-        rated_capacity=get_float(event, "ratedcap") or 0.0,
-        grid_frequency=get_float(event, "fac") or 0.0,
-        grid_voltage=grid_voltage,
+        soc=soc if soc is not None else prev.soc,
+        soh=soh if soh is not None else prev.soh,
+        battery_power=battery_power if battery_power is not None else prev.battery_power,
+        solar_power=solar_power if solar_power is not None else prev.solar_power,
+        grid_power=grid_power if grid_power is not None else prev.grid_power,
+        consumption=consumption if consumption is not None else prev.consumption,
+        system_state=system_state if system_state is not None else prev.system_state,
+        rated_capacity=rated_capacity if rated_capacity is not None else prev.rated_capacity,
+        grid_frequency=grid_frequency if grid_frequency is not None else prev.grid_frequency,
+        grid_voltage=grid_voltage if grid_voltage is not None else prev.grid_voltage,
         timestamp=now,
     )
 

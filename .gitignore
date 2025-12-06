@@ -51,3 +51,7 @@ ferroamp.yml
 # OS
 .DS_Store
 Thumbs.db
+ha-ferroamp/
+.claude/
+ha-ferroamp/
+.claude/
